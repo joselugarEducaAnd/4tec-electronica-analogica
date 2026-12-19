@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>El condensador por dentro: carga y descarga</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --tinta: #1f2d37; --suave: #55626b; --fondo: #f5f7f8; --tarjeta: #ffffff; --borde: #d5e0e4;
+    --e: #176c9a; --eF: #cfe8f6; --mas: #b93649; --masF: #fbe3e6; --acento: #1d3f8f;
+    --lect: clamp(16px, 1.05vw, 20px);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--fondo); color: var(--tinta);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  .app { max-width: 1920px; margin: 0 auto; padding: 10px clamp(6px, 1.3vw, 24px) 14px; background: var(--fondo); }
+  .app.maxi { position: fixed; inset: 0; max-width: none; z-index: 1000; overflow: auto; }
+  .app:fullscreen { max-width: none; overflow: auto; width: 100%; height: 100%; }
+  .app:-webkit-full-screen { max-width: none; overflow: auto; width: 100%; height: 100%; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; margin: 0 0 8px; }
+  h1 { margin: 0; font-size: clamp(1.2rem, 1.55vw, 1.8rem); letter-spacing: -0.01em; line-height: 1.2; }
+  header p { margin: 0; color: var(--suave); font-size: clamp(.95rem, .95vw, 1.1rem); }
+  .cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 24.5vw, 480px); gap: 12px; align-items: start; }
+  .panel { display: grid; gap: 12px; min-width: 0; }
+  @media (max-width: 1150px) {
+    .cuerpo { grid-template-columns: minmax(0, 1fr); }
+    .panel { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+    .mandos { grid-column: 1 / -1; }
+  }
+  @media (max-width: 620px) { .panel { grid-template-columns: minmax(0, 1fr); } }
+  .escena { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; padding: 8px; min-width: 0; }
+  #lienzo { display: block; width: 100%; touch-action: pan-y; margin: 0 auto; }
+  .leyenda { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 6px 4px 0; color: var(--suave); font-size: clamp(.9rem, .9vw, 1.05rem); align-items: center; }
+  .leyenda span { display: inline-flex; align-items: center; gap: 6px; }
+  .ic { flex: none; width: 19px; height: 19px; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 800; font-size: 15px; line-height: 1; }
+  .ic.e { background: var(--eF); border: 2px solid var(--e); color: #0c3e5b; }
+  .ic.p { border: 1.5px solid #d9a0a8; color: #b4616d; background: #fff; }
+  .ic.f { background: var(--mas); color: #fff; }
+  .tarjeta { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 14px; min-width: 0; }
+  .estado { display: block; padding: 2px 14px; border-radius: 12px; font-weight: 800; background: #e9eef0; font-size: clamp(22px, 2vw, 38px); line-height: 1.3; text-align: center; letter-spacing: -0.015em; }
+  .estado.carga { background: #d9edf8; color: #0f4c70; }
+  .estado.llena { background: #dcefdc; color: #1b5e20; }
+  .estado.descarga { background: #fdebc8; color: #6b4300; }
+  dl { display: grid; grid-template-columns: 1fr 6.2em; gap: 2px 12px; margin: 8px 0 0; font-size: var(--lect); }
+  dt { color: var(--suave); }
+  dd { margin: 0; text-align: right; font-weight: 750; font-variant-numeric: tabular-nums; }
+  @media (max-width: 340px) { .explica { min-height: 9.9em !important; } .seg-info { min-height: 4.2em !important; } }
+  .explica { margin: 8px 0 0; font-size: clamp(16px, 1vw, 19px); min-height: 7em; }
+  #curva { display: block; width: 100%; height: clamp(190px, 12vw, 230px); touch-action: pan-y; }
+  .tit { margin: 0 0 2px; font-size: clamp(15px, .95vw, 18px); font-weight: 700; }
+  .nota { font-size: clamp(14px, .8vw, 16px); color: var(--suave); margin: 6px 4px 2px; }
+  .fila { display: grid; gap: 8px; }
+  .dos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mandos .fila { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #bseguir { grid-column: 1 / -1; }
+  @media (min-width: 621px) and (max-width: 1150px) { .mandos .fila { grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.5fr); } #bseguir { grid-column: auto; } }
+  #conm { max-width: 620px; margin: 0 auto 6px; }
+  button { min-height: 48px; min-width: 48px; padding: 4px 8px; border-radius: 10px; border: 1px solid #aebcc3; background: #fff;
+    color: var(--tinta); font: inherit; font-weight: 650; font-size: clamp(15px, .95vw, 18px); cursor: pointer; display: inline-flex; align-items: center;
+    justify-content: center; gap: 7px; line-height: 1.15; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  @media (hover: hover) { button:hover { background: #eef3f5; } button[aria-pressed="true"]:hover { background: #17347a; } }
+  button:active { transform: translateY(1px); }
+  button:focus-visible { outline: 3px solid #e08a00; outline-offset: 2px; }
+  button[aria-pressed="true"] { background: var(--acento); color: #fff; border-color: var(--acento); }
+  button.llama { border: 2px solid var(--acento); color: var(--acento); }
+  button[aria-pressed="true"] kbd { background: rgba(255,255,255,.2); color: #fff; border-color: rgba(255,255,255,.5); }
+  kbd { font: 700 .78rem/1 ui-monospace, Menlo, Consolas, monospace; border: 1px solid #c3ced3; border-bottom-width: 2px; border-radius: 4px; padding: 2px 5px; background: #f3f6f7; color: #46535b; }
+  @media (hover: none) { kbd { display: none; } }
+  @media (max-width: 620px) { kbd { display: none; } }
+  .seg-info { font-size: clamp(15px, .95vw, 18px); margin: 8px 0 0; min-height: 2.8em; }
+</style>
+</head>
+<body>
+<main class="app" id="app">
+  <header>
+    <h1>El condensador por dentro: carga y descarga</h1>
+    <p>Las cargas negativas (−) son electrones. Pasan de una placa a la otra por el circuito, nunca a través del aislante.</p>
+  </header>
+  <div class="cuerpo">
+    <section class="escena" aria-label="Circuito con fuente, resistencia, conmutador y condensador">
+      <div class="fila dos" id="conm" role="group" aria-label="Conmutador del circuito">
+        <button id="bcarga" type="button" aria-pressed="false" aria-label="Circuito de carga" data-tecla="c" class="llama">Circuito de carga <kbd>C</kbd></button>
+        <button id="bdesc" type="button" aria-pressed="true" aria-label="Circuito de descarga" data-tecla="d">Circuito de descarga <kbd>D</kbd></button>
+      </div>
+      <canvas id="lienzo" role="img" aria-label="Un condensador en grande, con la placa positiva arriba, el aislante en medio y la placa negativa abajo, de 100 µF y conectado a una resistencia de 10 kΩ. Con el circuito de carga, la fuente de 5 V lleva electrones de la placa positiva a la negativa por los cables. Con el circuito de descarga, sin fuente, vuelven por la resistencia. Ningún electrón cruza el aislante."></canvas>
+      <div class="leyenda">
+        <span><i class="ic e">−</i> electrón</span>
+        <span><i class="ic p">+</i> carga positiva con su electrón</span>
+        <span><i class="ic f">+</i> carga positiva a la que le falta su electrón (no se mueve)</span>
+      </div>
+      <p class="nota"><span id="lcam"></span> <span id="lnum"></span></p>
+    </section>
+    <aside class="panel">
+      <div class="tarjeta mandos">
+        <div class="fila">
+          <button id="bpausa" type="button" aria-pressed="false" aria-label="Pausa" data-tecla="p"><span id="tpausa">Pausa</span> <kbd>P</kbd></button>
+          <button id="blento" type="button" aria-pressed="false" aria-label="Lento" data-tecla="l">Lento <kbd>L</kbd></button>
+          <button id="breini" type="button" aria-label="Reiniciar: condensador descargado" data-tecla="r">Reiniciar <kbd>R</kbd></button>
+          <button id="bmaxi" type="button" aria-pressed="false" aria-label="Maximizar la figura" data-tecla="m"><span id="tmaxi">Maximizar</span> <kbd>M</kbd></button>
+          <button id="bseguir" type="button" aria-pressed="false" aria-label="Seguir una carga" data-tecla="s">Seguir una carga <kbd>S</kbd></button>
+        </div>
+        <p class="seg-info" id="lseg"></p>
+      </div>
+      <div class="tarjeta">
+        <span id="lestado" class="estado" aria-live="polite">Descargado</span>
+        <dl>
+          <dt>Voltímetro (condensador)</dt><dd id="lv">0,00 V</dd>
+          <dt>Amperímetro (circuito)</dt><dd id="li">0,00 mA</dd>
+          <dt>Tiempo en el circuito real</dt><dd id="lt">0,0 s</dd>
+        </dl>
+        <p class="explica" id="lexplica"></p>
+      </div>
+      <div class="tarjeta">
+        <p class="tit">Tensión del condensador</p>
+        <canvas id="curva" role="img" aria-label="Gráfica de la tensión del condensador desde que se cambia de circuito, de 0 a 5 segundos, con la marca de 1 τ"></canvas>
+      </div>
+    </aside>
+  </div>
+</main>
+<script>
+"use strict";
+// ======================= MODELO (copia literal de modelo.mjs, sin «export») =======================
+const MOD = (() => {
+// modelo.mjs — carga y descarga de un condensador, con los electrones a la vista (DOCA-306, figura A).
+//
+// Una sola magnitud manda: s = carga que ha cambiado de placa, medida en electrones dibujados (0 … nMax).
+//   V = Q/C = Vf·s/nMax        I = (Vf − V)/R al cargar,  V/R al descargar (sentido contrario)
+// s se integra de forma exacta (exponencial), así que no depende de los fotogramas. Todas las posiciones salen de s:
+//   · los cables son una cinta llena de electrones a distancia fija; avanza s huecos y el número que hay en ella no cambia;
+//   · cuando uno sale de la placa +, otro entra en la placa − en ese mismo instante;
+//   · dentro de cada placa, una cadena de vecinos se corre un sitio para ocupar (o dejar) el hueco.
+// No existe ningún camino a través del aislante: los únicos tramos son A (placa + → resistencia → conmutador),
+// S (rama de la fuente), W (rama sin fuente) y B (nudo de abajo → placa −).
+const PARAM = { Vf: 5, R: 10000, C: 100e-6, tau: 1, camara: 8, camaraLenta: 20, tPalanca: 0.5 };
+
+function geometria(tipo) {
+  const g = tipo === 'ancha' ? {
+    tipo, W: 1000, H: 590, r: 9.6, rc: 9.6, nMax: 24, nCol: 15, n: { A: 6, S: 9, W: 5, B: 5 },
+    xS: 72, xW: 216, xC: 624, yTop: 66, yBot: 550, polo: [322, 66], lev: 76, ang: 25,
+    px0: 350, px1: 900, P: [206, 301], N: [361, 456], filas: { Po: 223, Pe: 256, Pm: 286, Nx: 375, Nm: 397, Ne: 419, No: 441 },
+    Rz: [92, 152], amp: [468, 66, 27], fuente: [72, 292, 44], volt: [955, 331, 27], tapV: [172, 508],
+  } : {
+    tipo, W: 360, H: 560, r: 6.9, rc: 7.2, nMax: 16, nCol: 10, n: { A: 4, S: 6, W: 4, B: 3 },
+    xS: 32, xW: 84, xC: 228, yTop: 54, yBot: 530, polo: [158, 54], lev: 52, ang: 25,
+    px0: 104, px1: 352, P: [232, 306], N: [352, 426], filas: { Po: 245.5, Pe: 271, Pm: 294.5, Nx: 363, Nm: 380, Ne: 396.5, No: 413 },
+    Rz: [134, 178], amp: [228, 94, 19], fuente: [32, 300, 27], volt: null, tapV: null,
+  };
+  const ca = Math.cos(g.ang * Math.PI / 180) * g.lev, sa = Math.sin(g.ang * Math.PI / 180) * g.lev;
+  g.c1 = [g.polo[0] - ca, g.polo[1] - sa]; g.c2 = [g.polo[0] - ca, g.polo[1] + sa];
+  const wIn = (g.px1 - g.px0) / g.nMax, wCol = (g.px1 - g.px0) / g.nCol, dPar = Math.min(g.r * 1.02, wCol / 4);
+  g.cc = Math.floor(g.nCol / 2);
+  // el centro de la fila exterior se alinea con la patilla
+  const xOut = c => g.px0 + wCol * (c + 0.5);
+  g.xIn = Array.from({ length: g.nMax }, (_, j) => g.px0 + wIn * (j + 0.5));
+  g.xOutM = Array.from({ length: g.nCol }, (_, c) => xOut(c) - dPar);
+  g.xOutE = Array.from({ length: g.nCol }, (_, c) => xOut(c) + dPar);
+  const xe = g.xOutE[g.cc];
+  // columna exterior más cercana a cada sitio interior
+  g.col = g.xIn.map(x => { let b = 0; for (let c = 1; c < g.nCol; c++) if (Math.abs(g.xOutE[c] - x) < Math.abs(g.xOutE[b] - x)) b = c; return b; });
+  // orden en que se vacían (o llenan) los sitios interiores: repartido por toda la placa (razón áurea)
+  g.orden = []; for (let k = 0; g.orden.length < g.nMax; k++) { const j = Math.floor(((0.5 + k * 0.6180339887) % 1) * g.nMax); if (!g.orden.includes(j)) g.orden.push(j); }
+  if (tipo !== 'ancha') g.amp[0] = xe;
+  g.xL = xe;                                   // la patilla queda en la vertical del electrón central
+  const F = g.filas;
+  g.tr = {
+    A: [[xe, F.Po], [xe, g.yTop], g.polo, g.c1],       // el último punto lo mueve la palanca
+    S: [g.c1, [g.xS, g.c1[1]], [g.xS, g.yBot], [g.xW, g.yBot]],
+    W: [g.c2, [g.xW, g.c2[1]], [g.xW, g.yBot]],
+    B: [[g.xW, g.yBot], [xe, g.yBot], [xe, F.No]],
+  };
+  g.L = {}; g.d = {};
+  for (const k of 'ASWB') { const p = g.tr[k]; let l = 0; for (let i = 1; i < p.length; i++) l += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); g.L[k] = l; g.d[k] = l / g.n[k]; }
+  // La patilla (metal de la placa) llega justo a medio hueco: un electrón deja la placa + en el mismo instante en que otro entra en la −.
+  g.patP = F.Po - g.d.A / 2; g.patN = F.No + g.d.B / 2;
+  return g;
+}
+
+function crear(tipo, s0 = 0) {
+  const g = geometria(tipo); let id = 0; const nuevo = () => id++;
+  const m = { g, s: 0, n: 0, modo: 'descarga', activa: 'W', ultima: 'W', palanca: 1, fz: { S: 0, W: 0 }, tc: 0, V0: 0, cruces: 0,
+    Po: Array.from({ length: g.nCol }, (_, c) => c === g.cc ? null : nuevo()), Pi: Array.from({ length: g.nMax }, nuevo),
+    No: Array.from({ length: g.nCol }, nuevo), Ni: Array.from({ length: g.nMax }, nuevo), Nx: Array(g.nMax).fill(null),
+    A: Array.from({ length: g.n.A }, nuevo), S: Array.from({ length: g.n.S }, nuevo), W: Array.from({ length: g.n.W }, nuevo), B: Array.from({ length: g.n.B }, nuevo) };
+  m.total = id;
+  if (s0 > 0) { llevarA(m, Math.min(s0, g.nMax)); }
+  m.V0 = tension(m);
+  return m;
+}
+const tension = m => PARAM.Vf * m.s / m.g.nMax;
+const corriente = m => !m.activa ? 0 : (m.activa === 'S' ? PARAM.Vf - tension(m) : -tension(m)) / PARAM.R;
+const pasados = m => Math.floor(m.s + 0.5);      // electrones que ya han dejado una placa y entrado en la otra
+
+// sitios que recorre la cadena al pasar de n a n+1: en la placa +, del sitio interior hacia la patilla; en la −, al revés
+function cadenas(m, n) {
+  const g = m.g, j = g.orden[n], c = g.col[j], paso = Math.sign(g.cc - c), P = [['Pi', j]], N = [];
+  for (let k = c; k !== g.cc; k += paso) P.push(['Po', k]);
+  for (let k = g.cc; k !== c; k -= paso) N.push(['No', k]);
+  N.push(['No', c], ['Ni', j], ['Nx', j]);
+  return { P, N };
+}
+function suceso(m, dir) {
+  const rama = m[m.activa || m.ultima];
+  if (dir > 0) {
+    const { P, N } = cadenas(m, m.n); let x = null;
+    for (const [f, i] of P) { const t = m[f][i]; m[f][i] = x; x = t; }
+    m.A.unshift(x); rama.unshift(m.A.pop()); m.B.unshift(rama.pop()); x = m.B.pop();
+    for (const [f, i] of N) { const t = m[f][i]; m[f][i] = x; x = t; }
+    m.n++;
+  } else {
+    const { P, N } = cadenas(m, m.n - 1); let x = null;
+    for (const [f, i] of N.slice().reverse()) { const t = m[f][i]; m[f][i] = x; x = t; }
+    m.B.push(x); rama.push(m.B.shift()); m.A.push(rama.shift()); x = m.A.shift();
+    for (const [f, i] of P.slice().reverse()) { const t = m[f][i]; m[f][i] = x; x = t; }
+    m.n--;
+  }
+  m.cruces += dir;
+}
+function llevarA(m, s) { while (Math.floor(s) > m.n) suceso(m, 1); while (Math.floor(s) < m.n) suceso(m, -1); m.s = s; }
+const fase = m => m.s - m.n;
+
+function fijarModo(m, modo) {
+  if (modo === m.modo) return;
+  m.modo = modo;
+  if (m.activa) { m.fz[m.activa] = fase(m); m.ultima = m.activa; m.activa = null; }
+  m.V0 = tension(m); m.tc = 0;
+}
+// dtF: segundos de la figura; lento: cámara más lenta
+function avanzar(m, dtF, lento) {
+  const meta = m.modo === 'carga' ? 0 : 1;
+  if (m.palanca !== meta) {
+    // mientras la palanca viaja no pasa corriente; los electrones de la rama que se va a conectar se acomodan (menos de un
+    // hueco y sin salir de su cable) para que la cinta quede uniforme al cerrar
+    const dp = Math.min(1, dtF / PARAM.tPalanca / Math.abs(meta - m.palanca)), r = meta ? 'W' : 'S';
+    m.palanca = dp === 1 ? meta : m.palanca + (meta - m.palanca) * dp; m.fz[r] += (fase(m) - m.fz[r]) * dp;
+    return;
+  }
+  if (!m.activa) m.activa = m.ultima = meta ? 'W' : 'S';
+  const dt = dtF / (lento ? PARAM.camaraLenta : PARAM.camara);
+  avanzarCircuito(m, dt);
+}
+function avanzarCircuito(m, dt) {
+  const inf = m.activa === 'S' ? m.g.nMax : 0;
+  let s = inf + (m.s - inf) * Math.exp(-dt / PARAM.tau);
+  // pasados 5 τ queda menos del 0,7 %: ese resto se cierra en unas décimas para acabar en 5 V o en 0 V justos
+  const resto = Math.abs(s - inf), cola = m.g.nMax * Math.exp(-5);
+  if (resto < cola) { const q = Math.max(0, Math.min(resto, Math.abs(m.s - inf) - cola * dt / 0.25)); s = inf + Math.sign(s - inf) * q; }
+  if (Math.abs(s - inf) < 1e-6) s = inf;
+  m.tc += dt; llevarA(m, s);
+}
+
+function puntoEn(p, d) {
+  for (let i = 1; i < p.length; i++) {
+    const l = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+    if (d <= l || i === p.length - 1) { const k = l ? d / l : 0; return [p[i - 1][0] + k * (p[i][0] - p[i - 1][0]), p[i - 1][1] + k * (p[i][1] - p[i - 1][1])]; }
+    d -= l;
+  }
+}
+function puntaPalanca(m) {
+  const g = m.g, e = m.palanca * m.palanca * (3 - 2 * m.palanca), a = (-g.ang + 2 * g.ang * e) * Math.PI / 180;
+  return [g.polo[0] - Math.cos(a) * g.lev, g.polo[1] + Math.sin(a) * g.lev];
+}
+const xyCasa = (g, f, i) => f === 'Pi' ? [g.xIn[i], g.filas.Pe] : f === 'Po' ? [g.xOutE[i], g.filas.Po] : f === 'No' ? [g.xOutE[i], g.filas.No]
+  : f === 'Ni' ? [g.xIn[i], g.filas.Ne] : [g.xIn[i], g.filas.Nx];
+
+// posición de todos los electrones: fn(id, x, y, zona, tramo)
+function posiciones(m, fn) {
+  const g = m.g, f = fase(m), mueve = new Map();
+  if (f > 0 && m.n < g.nMax) {
+    const { P, N } = cadenas(m, m.n);
+    P.forEach((h, i) => mueve.set(m[h[0]][h[1]], i + 1 < P.length ? xyCasa(g, ...P[i + 1]) : [g.xOutE[g.cc], g.filas.Po]));
+    N.forEach((h, i) => { if (i + 1 < N.length) mueve.set(m[h[0]][h[1]], xyCasa(g, ...N[i + 1])); });
+  }
+  for (const F of ['Po', 'Pi', 'No', 'Ni', 'Nx']) m[F].forEach((id, i) => {
+    if (id == null) return;
+    let [x, y] = xyCasa(g, F, i); const d = mueve.get(id);
+    if (d) { x += (d[0] - x) * f; y += (d[1] - y) * f; }
+    fn(id, x, y, F[0] === 'P' ? 'placa+' : 'placa-', null);
+  });
+  const trA = g.tr.A.slice(0, 3).concat([puntaPalanca(m)]);
+  for (const T of ['A', 'S', 'W', 'B']) {
+    const act = T === 'A' || T === 'B' || T === m.activa, ft = act ? f : m.fz[T];
+    m[T].forEach((id, k) => {
+      const [x, y] = puntoEn(T === 'A' ? trA : g.tr[T], (k + ft) * g.d[T]), t = T;
+      let z = 'cable';
+      if (t === 'A' && y >= g.patP && Math.abs(x - g.xL) < 1e-6) z = 'placa+';
+      else if (t === 'B' && y < g.patN && Math.abs(x - g.xL) < 1e-6) z = 'placa-';
+      else if (t === 'A' && Math.abs(x - g.xL) < 1e-6 && y > g.Rz[0] && y < g.Rz[1]) z = 'resistencia';
+      else if (t === 'A' && Math.hypot(x - g.amp[0], y - g.amp[1]) < g.amp[2]) z = 'amperimetro';
+      else if (t === 'S' && Math.hypot(x - g.fuente[0], y - g.fuente[1]) < g.fuente[2]) z = 'fuente';
+      fn(id, x, y, z, t);
+    });
+  }
+}
+// ¿está al descubierto la carga + del sitio interior j de la placa +? (0 = compensada, 1 = le falta su electrón)
+function descubierta(m, j) { const k = m.g.orden.indexOf(j); return k < m.n ? 1 : k === m.n ? fase(m) : 0; }
+
+return { PARAM, geometria, crear, tension, corriente, pasados, fase, fijarModo, avanzar, avanzarCircuito, puntaPalanca, posiciones, descubierta };
+})();
+// ======================= VISTA =======================
+(() => {
+const M = MOD, P = M.PARAM, $ = id => document.getElementById(id);
+const lienzo = $('lienzo'), ctx = lienzo.getContext('2d'), cv = $('curva'), cx = cv.getContext('2d');
+const reducido = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const coma = (v, d) => v.toFixed(d).replace('.', ',');
+const C = { tinta: '#263c4a', suave: '#55626b', e: '#176c9a', eF: '#cfe8f6', eS: '#0c3e5b', mas: '#b93649', cobre: '#ecd2b0', cobreB: '#a98458',
+  nadaF: '#eceff0', nadaB: '#c2cbcf', placa: '#d3dce0', placaB: '#6d7c85', ais: '#f7e3a1', aisB: '#c79f3a', seg: '#e08a00' };
+let m = null, L = null, sp = null, tF = 0;
+const est = { pausa: false, lento: false, ultimo: null, maxi: false, haCargado: false };
+const seg = { activo: false, id: -1, rastro: [], txt: '', zona: '', fin: false, log: [] };
+const fps = { marcas: [], trabajo: [] };
+
+// ---------------- medidas y dibujos fijos ----------------
+function medir() {
+  const ancho = Math.max(240, Math.floor(lienzo.parentElement.clientWidth - 16));
+  const tipo = ancho >= 600 ? 'ancha' : 'estrecha';
+  if (!m || m.g.tipo !== tipo) {
+    const v = m; m = M.crear(tipo, v ? v.s / v.g.nMax * (tipo === 'ancha' ? 24 : 16) : 0);
+    if (v) { if (v.modo === 'carga') { M.fijarModo(m, 'carga'); m.palanca = 0; } m.tc = v.tc; m.V0 = v.V0; }
+    if (seg.activo) elegir();
+  }
+  let cw = ancho;
+  if (tipo === 'estrecha') cw = Math.min(cw, 520);
+  if (est.maxi) cw = Math.min(cw, Math.max(tipo === 'ancha' ? 600 : 280, (window.innerHeight - 170) * m.g.W / m.g.H));
+  const dpr = window.devicePixelRatio || 1, k = cw / m.g.W, ch = Math.round(m.g.H * k);
+  lienzo.style.width = cw + 'px'; lienzo.style.height = ch + 'px';
+  lienzo.width = Math.round(cw * dpr); lienzo.height = Math.round(ch * dpr);
+  const base = tipo === 'ancha' ? 18 : 14;
+  L = { cw, ch, dpr, k, fs: Math.max(base, Math.min(base * 1.2, (tipo === 'ancha' ? 13.5 : 12.5) / k)) };
+  sp = { e: sprite('e', m.g.r), ec: sprite('e', m.g.rc), p: sprite('p', m.g.r), f: sprite('f', m.g.r) };
+  const iw = cv.clientWidth || 300, ih = cv.clientHeight || 190;
+  cv.width = Math.round(iw * dpr); cv.height = Math.round(ih * dpr);
+}
+function sprite(t, r) {
+  const q = L.k * L.dpr, lado = Math.ceil((2 * r + 4) * q), c = document.createElement('canvas'); c.width = c.height = lado;
+  const g = c.getContext('2d'), o = lado / 2; g.translate(o, o); g.scale(q, q);
+  g.beginPath(); g.arc(0, 0, r - 0.9, 0, 7);
+  g.fillStyle = t === 'e' ? C.eF : t === 'f' ? C.mas : 'rgba(255,255,255,.75)'; g.fill();
+  g.lineWidth = t === 'p' ? r * 0.13 : r * 0.18; g.strokeStyle = t === 'e' ? C.e : t === 'f' ? C.mas : '#d9a0a8'; g.stroke();
+  g.lineWidth = r * 0.26; g.strokeStyle = t === 'e' ? C.eS : t === 'f' ? '#fff' : '#b4616d'; g.lineCap = 'round';
+  const a = r * 0.46; g.beginPath(); g.moveTo(-a, 0); g.lineTo(a, 0); if (t !== 'e') { g.moveTo(0, -a); g.lineTo(0, a); } g.stroke();
+  return { c, t: lado / q };
+}
+const pon = (s, x, y) => ctx.drawImage(s.c, x - s.t / 2, y - s.t / 2, s.t, s.t);
+function texto(t, x, y, o = {}) {
+  ctx.font = `${o.peso || 600} ${o.fs || L.fs}px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
+  ctx.textAlign = o.al || 'left'; ctx.textBaseline = 'middle';
+  if (o.halo) { ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.strokeStyle = o.halo; ctx.strokeText(t, x, y); }
+  ctx.fillStyle = o.color || C.tinta; ctx.fillText(t, x, y);
+}
+function linea(p, color, w) { ctx.beginPath(); p.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke(); }
+function cable(p, viva) { const w = 2 * m.g.rc + 4; linea(p, viva ? C.cobreB : C.nadaB, w + 2.4); linea(p, viva ? C.cobre : C.nadaF, w); }
+function caja(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); }
+function esfera(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2.6; ctx.strokeStyle = C.tinta; ctx.stroke(); }
+function chip(t, x, y, al) {
+  const fs = L.fs * 1.08; ctx.font = `750 ${fs}px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
+  const w = L.fs * 5.3, h = fs * 1.5, x0 = al === 'center' ? x - w / 2 : al === 'right' ? x - w : x;
+  caja(x0, y - h / 2, w, h, 6); ctx.fillStyle = '#1f2d37'; ctx.fill(); texto(t, x0 + w / 2, y + 0.5, { al: 'center', fs, peso: 750, color: '#eaf6ff' });
+}
+
+// ---------------- escena ----------------
+function pintar() {
+  const g = m.g, an = g.tipo === 'ancha', fs = L.fs, q = L.k * L.dpr;
+  ctx.setTransform(q, 0, 0, q, 0, 0); ctx.clearRect(0, 0, g.W, g.H);
+  const carga = m.modo === 'carga', xe = g.xL, punta = M.puntaPalanca(m);
+  // voltímetro
+  if (g.volt) {
+    const [vx, vy] = g.volt;
+    linea([[xe, g.tapV[0]], [vx, g.tapV[0]], [vx, vy]], C.mas, 3); linea([[xe, g.tapV[1]], [vx, g.tapV[1]], [vx, vy]], C.e, 3);
+  }
+  // cables: primero la rama sin corriente
+  const ramas = carga ? ['W', 'S'] : ['S', 'W'];
+  cable(g.tr[ramas[0]], false); cable(g.tr[ramas[1]], true);
+  cable([[xe, g.patP + 2], [xe, g.yTop], g.polo], true); cable([[g.xW, g.yBot], [xe, g.yBot], [xe, g.patN - 2]], true);
+  // placas con su patilla, y aislante
+  const wp = 2 * g.rc + 8, placa = (y0, y1, ya, yb) => {
+    ctx.fillStyle = C.placa; ctx.strokeStyle = C.placaB; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.rect(xe - wp / 2, ya, wp, yb - ya); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.rect(g.px0, y0, g.px1 - g.px0, y1 - y0); ctx.fill(); ctx.stroke();
+    ctx.fillRect(xe - wp / 2 + 1.2, ya + 1.2, wp - 2.4, yb - ya - 2.4);
+  };
+  ctx.fillStyle = C.ais; ctx.fillRect(g.px0, g.P[1], g.px1 - g.px0, g.N[0] - g.P[1]); ctx.strokeStyle = C.aisB; ctx.lineWidth = 1.6; ctx.strokeRect(g.px0, g.P[1], g.px1 - g.px0, g.N[0] - g.P[1]);
+  placa(g.P[0], g.P[1], g.patP, g.P[0] + 6); placa(g.N[0], g.N[1], g.N[1] - 6, g.patN);
+  const ym = (g.P[1] + g.N[0]) / 2;
+  texto(an ? 'Aislante: ningún electrón lo cruza' : 'Aislante: no lo cruza ninguno', (g.px0 + g.px1) / 2, ym, { al: 'center', color: '#5c4300', fs: fs * 1.05, peso: 700 });
+  // resistencia, amperímetro, fuente
+  const rw = g.rc * 2 + (an ? 14 : 9);
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = C.tinta; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.rect(xe - rw / 2, g.Rz[0], rw, g.Rz[1] - g.Rz[0]); ctx.fill(); ctx.stroke();
+  const I = Math.abs(M.corriente(m)) * 1000, V = M.tension(m);
+  if (an) {
+    texto('Resistencia', xe + rw / 2 + 12, 110, { color: C.suave }); texto('10 kΩ', xe + rw / 2 + 12, 110 + fs * 1.25);
+    texto('Condensador', xe + rw / 2 + 12, 190, { color: C.suave }); const wc = ctx.measureText('Condensador ').width; texto('100 µF', xe + rw / 2 + 12 + wc, 190);
+    esfera(...g.amp); texto('A', g.amp[0], g.amp[1] - g.amp[2] - fs * 0.7, { al: 'center', peso: 800 });
+    chip(coma(I, 2) + ' mA', g.amp[0], g.amp[1] + g.amp[2] + fs * 1.05, 'center');
+    esfera(...g.volt); texto('V', g.volt[0], g.volt[1], { al: 'center', peso: 800, fs: fs * 1.15 });
+    texto('+', g.volt[0] - 14, g.volt[1] - g.volt[2] - 12, { al: 'center', color: C.mas, peso: 800 }); texto('−', g.volt[0] - 14, g.volt[1] + g.volt[2] + 12, { al: 'center', color: C.e, peso: 800 });
+    chip(coma(V, 2) + ' V', g.W - 4, g.tapV[0] - fs * 1.3, 'right');
+  } else {
+    texto('10 kΩ', xe + rw / 2 + 7, (g.Rz[0] + g.Rz[1]) / 2); texto('100 µF', xe + rw / 2 + 7, 218);
+    esfera(...g.amp); texto('A', g.amp[0] - g.amp[2] - 11, g.amp[1], { al: 'center', peso: 800 });
+    chip(coma(I, 2) + ' mA', g.amp[0] + g.amp[2] + 5, g.amp[1], 'left');
+  }
+  ctx.globalAlpha = carga ? 1 : 0.45;
+  esfera(...g.fuente); const [fx, fy, fr] = g.fuente, dx = an ? fr * 0.56 : fr * 0.6;
+  texto('+', fx + dx, fy - fr * 0.36, { al: 'center', color: C.mas, peso: 800, fs: fs * 1.25 }); texto('−', fx + dx, fy + fr * 0.4, { al: 'center', color: C.e, peso: 800, fs: fs * 1.25 });
+  ctx.globalAlpha = 1;
+  if (an) {
+    const col = carga ? C.tinta : C.suave;
+    const x = fx + g.rc + 10; texto('Fuente', x, fy - fr - 12 - fs * 1.2, { color: col }); texto('5 V', x, fy - fr - 12, { color: col, peso: 750 });
+    if (!carga) { texto('sin', x, fy + fr + 16, { color: C.suave }); texto('conectar', x, fy + fr + 16 + fs * 1.15, { color: C.suave }); }
+  } else texto('5 V', fx + g.rc + 7, fy - fr - 8, { color: carga ? C.tinta : C.suave, peso: 750 });
+  // conmutador
+  linea([g.polo, punta], C.tinta, 2 * g.rc + 8); linea([g.polo, punta], carga || m.activa ? C.cobre : C.nadaF, 2 * g.rc + 3);
+  for (const c of [g.c1, g.c2]) { ctx.beginPath(); ctx.arc(c[0], c[1], an ? 5 : 3.5, 0, 7); ctx.fillStyle = C.tinta; ctx.fill(); }
+  if (an) {
+    texto('carga', g.c1[0] - 14, g.c1[1] - 23, { al: 'right', peso: carga ? 800 : 500, color: carga ? C.tinta : C.suave, halo: '#fff' });
+    texto('descarga', g.polo[0] - 6, g.c2[1] + 32, { al: 'center', peso: carga ? 500 : 800, color: carga ? C.suave : C.tinta, halo: '#fff' });
+  }
+  // nombres de las placas y balance
+  const n = M.pasados(m), bal = (a, b) => n ? `${a} ${n}` : 'neutra';
+  if (an) {
+    const x = (g.xW + g.rc + g.px0) / 2;
+    texto('Placa +', x, g.P[0] + 22, { al: 'center', peso: 800, color: C.mas }); texto(bal('le faltan', 1), x, g.P[0] + 22 + fs * 1.25, { al: 'center' }); if (n) texto(n === 1 ? 'electrón' : 'electrones', x, g.P[0] + 22 + fs * 2.4, { al: 'center' });
+    texto('Placa −', x, g.N[0] + 22, { al: 'center', peso: 800, color: C.e }); texto(bal('le sobran', 1), x, g.N[0] + 22 + fs * 1.25, { al: 'center' }); if (n) texto(n === 1 ? 'electrón' : 'electrones', x, g.N[0] + 22 + fs * 2.4, { al: 'center' });
+  } else {
+    const t = s => n ? `${s} ${n} (−)` : 'neutra';
+    texto('Placa +', g.px0, g.P[0] - fs * 1.95, { peso: 800, color: C.mas }); texto(t('le faltan'), g.px0, g.P[0] - fs * 0.85);
+    texto('Placa −', g.px0, g.N[1] + fs * 0.95, { peso: 800, color: C.e }); texto(t('le sobran'), g.px0, g.N[1] + fs * 2.05);
+  }
+  // cargas +: fijas
+  for (let c = 0; c < g.nCol; c++) { pon(sp.p, g.xOutM[c], g.filas.Po); pon(sp.p, g.xOutM[c], g.filas.No); }
+  for (let j = 0; j < g.nMax; j++) {
+    const d = M.descubierta(m, j); pon(sp.p, g.xIn[j], g.filas.Pm); if (d > 0) { ctx.globalAlpha = d; pon(sp.f, g.xIn[j], g.filas.Pm); ctx.globalAlpha = 1; }
+    pon(sp.p, g.xIn[j], g.filas.Nm);
+  }
+  // sentido de los electrones (solo si hay corriente)
+  const i5 = Math.min(1, I / 0.06);
+  if (i5 > 0.15) {
+    ctx.globalAlpha = i5; const s = carga ? 1 : -1;
+    if (an) { flecha(450 - s * 60, g.yBot - 27, 450 + s * 60, g.yBot - 27); texto('los electrones van hacia ' + (carga ? 'la placa −' : 'la placa +'), 450, g.yBot + 27, { al: 'center', color: C.e }); }
+    else { const xm = (g.xW + g.xL) / 2 - 6; flecha(xm - s * 36, g.yBot - 17, xm + s * 36, g.yBot - 17); texto(carga ? 'electrones hacia la placa −' : 'electrones hacia la placa +', g.W / 2 + 12, g.yBot + 20, { al: 'center', color: C.e }); }
+    ctx.globalAlpha = 1;
+  }
+  // rastro y electrones
+  if (seg.activo && seg.rastro.length > 1) {
+    for (let i = 1; i < seg.rastro.length; i++) { ctx.globalAlpha = 0.75 * i / seg.rastro.length; linea([seg.rastro[i - 1], seg.rastro[i]], C.seg, 4); } ctx.globalAlpha = 1;
+  }
+  let ps = null;
+  M.posiciones(m, (id, x, y, z, t) => {
+    const a = reducido ? 0 : z === 'placa+' || z === 'placa-' ? (t ? 0.5 : g.r * 0.16) : g.r * 0.1;
+    const X = x + a * (Math.sin(tF * 2.1 + id * 2.4) + 0.6 * Math.sin(tF * 3.7 + id * 5.1)), Y = y + a * (Math.cos(tF * 2.5 + id * 1.7) + 0.6 * Math.sin(tF * 3.1 + id * 4.3));
+    const quieta = t === 'S' || t === 'W' ? t !== ramas[1] : false;
+    if (quieta) ctx.globalAlpha = 0.35;
+    if (seg.activo && id === seg.id) { ctx.beginPath(); ctx.arc(X, Y, g.r * 1.55, 0, 7); ctx.fillStyle = '#ffd98a'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = C.seg; ctx.stroke(); ps = [X, Y, z, t]; }
+    pon(t ? sp.ec : sp.e, X, Y); ctx.globalAlpha = 1;
+  });
+  return ps;
+}
+function flecha(x0, y0, x1, y1) {
+  const s = Math.sign(x1 - x0), h = m.g.tipo === 'ancha' ? 9 : 6; linea([[x0, y0], [x1 - s * h, y1]], C.e, h * 0.42);
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - s * h * 1.6, y1 - h * 0.8); ctx.lineTo(x1 - s * h * 1.6, y1 + h * 0.8); ctx.closePath(); ctx.fillStyle = C.e; ctx.fill();
+}
+
+// ---------------- gráfica ----------------
+function vTeo(t) { const inf = m.modo === 'carga' ? P.Vf : 0; return inf + (m.V0 - inf) * Math.exp(-t / P.tau); }
+function pintarCurva() {
+  const d = L.dpr, w = cv.width / d, h = cv.height / d; cx.setTransform(d, 0, 0, d, 0, 0); cx.clearRect(0, 0, w, h);
+  const x0 = 40, x1 = w - 14, y0 = h - 40, y1 = 12, X = t => x0 + (x1 - x0) * t / 5, Y = v => y0 - (y0 - y1) * v / 5.3;
+  const f = (p) => `${p || 500} 14px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
+  cx.lineWidth = 1; cx.strokeStyle = '#e3eaed'; cx.fillStyle = C.suave; cx.font = f(); cx.textBaseline = 'middle';
+  for (let v = 0; v <= 5; v++) { cx.beginPath(); cx.moveTo(x0, Y(v)); cx.lineTo(x1, Y(v)); cx.stroke(); cx.textAlign = 'right'; cx.fillText(String(v), x0 - 7, Y(v)); }
+  cx.textAlign = 'center'; for (let t = 0; t <= 5; t++) cx.fillText(String(t), X(t), y0 + 13);
+  cx.fillText('tiempo (s)', (x0 + x1) / 2, y0 + 31); cx.save(); cx.translate(11, (y0 + y1) / 2); cx.rotate(-Math.PI / 2); cx.fillText('tensión (V)', 0, 0); cx.restore();
+  cx.strokeStyle = C.tinta; cx.lineWidth = 1.6; cx.beginPath(); cx.moveTo(x0, y1); cx.lineTo(x0, y0); cx.lineTo(x1, y0); cx.stroke();
+  const curva = (a, b, col, an, gu) => { cx.beginPath(); for (let i = 0; i <= 80; i++) { const t = a + (b - a) * i / 80; i ? cx.lineTo(X(t), Y(vTeo(t))) : cx.moveTo(X(t), Y(vTeo(t))); } cx.strokeStyle = col; cx.lineWidth = an; cx.setLineDash(gu || []); cx.stroke(); cx.setLineDash([]); };
+  const viva = m.modo === 'carga' || m.V0 > 0.05;
+  if (!viva) return;
+  curva(0, 5, '#9db0ba', 1.6, [4, 5]);
+  const v1 = vTeo(P.tau), t = Math.min(5, m.tc), sube = m.modo === 'carga';
+  cx.setLineDash([3, 4]); cx.strokeStyle = C.mas; cx.lineWidth = 1.4; cx.beginPath(); cx.moveTo(X(1), y0); cx.lineTo(X(1), Y(v1)); cx.lineTo(x0, Y(v1)); cx.stroke(); cx.setLineDash([]);
+  cx.fillStyle = C.mas; cx.font = f(700); cx.textAlign = 'left'; cx.fillText(`1 τ: ${coma(v1, 2)} V`, X(1) + 9, sube ? Math.min(Y(v1) + 18, y0 - 12) : Math.max(Y(v1) - 12, y1 + 8));
+  curva(0, t, C.e, 3.4);
+  cx.beginPath(); cx.arc(X(t), Y(M.tension(m)), 6, 0, 7); cx.fillStyle = C.e; cx.fill(); cx.lineWidth = 2; cx.strokeStyle = '#fff'; cx.stroke();
+}
+
+// ---------------- lectura ----------------
+function estado() {
+  const V = M.tension(m);
+  if (m.modo === 'carga') return V >= 4.965 ? 'llena' : 'carga';
+  return V <= 0.034 ? 'nada' : 'descarga';
+}
+const poner = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
+function lectura() {
+  const V = M.tension(m), I = Math.abs(M.corriente(m)) * 1000, e = estado();
+  poner('lv', coma(V, 2) + ' V'); poner('li', coma(I, 2) + ' mA'); poner('lt', coma(m.tc, 1) + ' s');
+  poner('lestado', { llena: 'Cargado', carga: 'Cargando', descarga: 'Descargando', nada: 'Descargado' }[e]);
+  const cls = 'estado' + (e === 'nada' ? '' : ' ' + e); if ($('lestado').className !== cls) $('lestado').className = cls;
+  let t;
+  if (e === 'nada') t = est.haCargado ? 'Han vuelto todos: cada placa tiene otra vez tantas cargas negativas como positivas. Entre las placas ya no hay tensión.'
+    : 'Cada placa tiene tantas cargas negativas (−) como positivas (+): es neutra. Pulsa «Circuito de carga».';
+  else if (e === 'llena') t = 'Ya casi no pasa corriente. A la placa − le sobran los mismos electrones que le faltan a la placa +. Pulsa «Circuito de descarga».';
+  else if (e === 'carga') t = V < 2.6 ? 'La fuente saca electrones de la placa + y los empuja por el circuito hasta la placa −. Al principio pasan muchos: la corriente es grande.'
+    : 'Cada vez cuesta más: la placa − ya tiene electrones de sobra, que rechazan a los que llegan. Pasan menos y la corriente baja.';
+  else t = V > 2 ? 'Sin fuente, los electrones que sobran en la placa − vuelven a la placa + por la resistencia. Ahora la recorren en sentido contrario.'
+    : 'Quedan pocos electrones por volver. Pasan más despacio: la tensión y la corriente bajan hasta cero.';
+  poner('lexplica', t);
+  poner('lnum', `El número de electrones es ilustrativo: aquí pasan ${m.g.nMax} de una placa a otra; en un condensador real de 100 µF cargado a 5 V pasan, en total, unos 3000 billones. Con más capacidad o más tensión, pasan más.`);
+  const c = est.lento ? P.camaraLenta : P.camara;
+  poner('lcam', `A cámara lenta: 1 segundo del circuito dura aquí ${c} segundos.`);
+  if (e === 'llena') est.haCargado = true; if (e === 'descarga') est.haCargado = true;
+  $('bcarga').classList.toggle('llama', e === 'nada'); $('bdesc').classList.toggle('llama', e === 'llena');
+}
+
+// ---------------- seguir una carga ----------------
+const AYUDA = '«Seguir una carga» marca un electrón para que veas todo su camino.';
+function elegir() {
+  seg.rastro = []; seg.fin = false; seg.zona = ''; seg.log = [];
+  const carga = m.modo === 'carga', g = m.g, br = carga ? 'S' : 'W', cinta = [...m.A, ...m[br], ...m.B], M0 = cinta.length;
+  // el que sale ahora de la placa, si le da tiempo a llegar; si no, el más lejano que sí llega
+  const queda = carga ? g.nMax - m.s : m.s;
+  if (carga || m.s < 0.5) { const k = carga ? Math.max(0, Math.min(M0 - 1, Math.ceil(M0 - queda + 0.6))) : 0; seg.id = cinta[k]; }
+  else { const k = Math.min(M0 - 1, Math.floor(queda - 0.6)); seg.id = k >= M0 - 1 ? centroN() : cinta[Math.max(0, k)]; }
+}
+function centroN() { return m.No[m.g.cc]; }
+const DONDE = { resistencia: 'pasa por la resistencia', amperimetro: 'pasa por el amperímetro', fuente: 'pasa por la fuente', cable: 'va por el cable' };
+function seguir(ps) {
+  if (!seg.activo) { poner('lseg', AYUDA); return; }
+  if (!ps) return;
+  const [x, y, z, t] = ps, u = seg.rastro[seg.rastro.length - 1];
+  if (u && Math.hypot(u[0] - x, u[1] - y) > 90) seg.rastro = [];      // nunca unir con una recta dos puntos lejanos
+  if (!u || Math.hypot(u[0] - x, u[1] - y) > 3) { seg.rastro.push([x, y]); if (seg.rastro.length > 160) seg.rastro.shift(); }
+  if (z !== seg.zona) { seg.log.push(z); seg.zona = z; }
+  let s;
+  if (z === 'placa+') s = m.modo === 'carga' ? 'Este electrón sale de la placa +.' : seg.log.length > 1 ? 'Este electrón ha vuelto a la placa +.' : 'Este electrón está en la placa +.';
+  else if (z === 'placa-') s = m.modo === 'carga' ? 'Ha llegado a la placa −. El aislante no lo deja seguir: se queda aquí.' : 'Este electrón sale de la placa −.';
+  else s = 'El electrón marcado ' + DONDE[z] + (m.activa && Math.abs(M.corriente(m)) > 4e-6 ? (m.modo === 'carga' ? ', hacia la placa −.' : ', hacia la placa +.') : '.');
+  if (m.modo === 'descarga' && m.s < 0.5 && !est.haCargado) s += ' Se moverá al cargar.';
+  poner('lseg', s);
+}
+
+// ---------------- mandos ----------------
+function modo(q) {
+  if (q === m.modo) { if (est.pausa) pausar(false); return; }
+  M.fijarModo(m, q);
+  $('bcarga').setAttribute('aria-pressed', String(q === 'carga')); $('bdesc').setAttribute('aria-pressed', String(q === 'descarga'));
+  if (est.pausa) pausar(false);
+  if (seg.activo) { const antes = seg.id; elegir(); if (seg.zona === '' && estaEnRuta(antes)) seg.id = antes; }
+  refrescar();
+}
+// si el electrón marcado está en la parte común del circuito, se sigue marcando el mismo
+const estaEnRuta = id => m.A.includes(id) || m.B.includes(id);
+function pausar(v) {
+  est.pausa = v; est.ultimo = null; $('bpausa').setAttribute('aria-pressed', String(v)); poner('tpausa', v ? 'Reanudar' : 'Pausa'); $('bpausa').setAttribute('aria-label', v ? 'Reanudar' : 'Pausa');
+}
+$('bcarga').addEventListener('click', () => modo('carga'));
+$('bdesc').addEventListener('click', () => modo('descarga'));
+$('bpausa').addEventListener('click', () => pausar(!est.pausa));
+$('blento').addEventListener('click', () => { est.lento = !est.lento; $('blento').setAttribute('aria-pressed', String(est.lento)); refrescar(); });
+$('bseguir').addEventListener('click', () => { seg.activo = !seg.activo; $('bseguir').setAttribute('aria-pressed', String(seg.activo)); if (seg.activo) elegir(); refrescar(); });
+$('breini').addEventListener('click', () => {
+  m = M.crear(m.g.tipo, 0); est.haCargado = false; pausar(false);
+  $('bcarga').setAttribute('aria-pressed', 'false'); $('bdesc').setAttribute('aria-pressed', 'true'); if (seg.activo) elegir(); refrescar();
+});
+// Maximizar: pantalla completa (con prefijo webkit); si el navegador o el iframe no lo permiten, la figura ocupa la ventana.
+const app = $('app'), fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+function marcarMaxi() {
+  const on = !!fsEl() || app.classList.contains('maxi'); est.maxi = on;
+  poner('tmaxi', on ? 'Salir' : 'Maximizar'); $('bmaxi').setAttribute('aria-pressed', String(on)); $('bmaxi').setAttribute('aria-label', on ? 'Salir de la figura maximizada' : 'Maximizar la figura');
+  medir(); refrescar();
+}
+$('bmaxi').addEventListener('click', () => {
+  if (fsEl()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+  if (app.classList.contains('maxi')) { app.classList.remove('maxi'); document.documentElement.style.overflow = ''; marcarMaxi(); return; }
+  const pedir = app.requestFullscreen || app.webkitRequestFullscreen;
+  const enVentana = () => { app.classList.add('maxi'); document.documentElement.style.overflow = 'hidden'; marcarMaxi(); };
+  let prohibido = false;
+  try { const fe = window.frameElement; if (fe) prohibido = /fullscreen\s+'none'/.test(fe.getAttribute('allow') || ''); } catch (e) { prohibido = false; }
+  if (!pedir || prohibido) { enVentana(); return; }
+  try { const r = pedir.call(app); if (r && r.catch) r.catch(enVentana); } catch (e) { enVentana(); }
+});
+document.addEventListener('fullscreenchange', marcarMaxi); document.addEventListener('webkitfullscreenchange', marcarMaxi);
+const TECLAS = {}; for (const b of document.querySelectorAll('button[data-tecla]')) TECLAS[b.getAttribute('data-tecla')] = b.id;
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  if (e.key === 'Escape' && app.classList.contains('maxi')) { $('bmaxi').click(); return; }
+  const b = TECLAS[e.key.toLowerCase()]; if (b) { e.preventDefault(); $(b).click(); }
+});
+
+// ---------------- bucle ----------------
+function refrescar() { const ps = pintar(); pintarCurva(); lectura(); seguir(ps); }
+let nf = 0;
+function cuadro(ahora) {
+  requestAnimationFrame(cuadro);
+  const a = performance.now(); fps.marcas.push(ahora); if (fps.marcas.length > 600) fps.marcas.shift();
+  const dt = est.ultimo == null ? 0 : Math.min(0.1, (ahora - est.ultimo) / 1000); est.ultimo = ahora;
+  if (!est.pausa && dt) { tF += dt; M.avanzar(m, dt, est.lento); }
+  const ps = pintar(); if (nf++ % 5 === 0) { pintarCurva(); lectura(); } seguir(ps);
+  fps.trabajo.push(performance.now() - a); if (fps.trabajo.length > 600) fps.trabajo.shift();
+}
+let rz = 0; const alMedir = () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { medir(); refrescar(); }); };
+new ResizeObserver(alMedir).observe(lienzo.parentElement); window.addEventListener('resize', alMedir);
+medir(); refrescar(); requestAnimationFrame(cuadro);
+// Gancho de solo lectura para verifica.mjs (no se usa en la página)
+window.__cond = { get m() { return m; }, M, est, seg, fps, L: () => L, refrescar };
+})();
+</script>
+</body>
+</html>
